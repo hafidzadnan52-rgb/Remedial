@@ -146,10 +146,10 @@ function logout(){if(st&&st.active&&tick)ask("Ujian sedang berjalan. Waktu tetap
 function home(){stop();const done=st.best>=PASS,left=MAX-st.attempts;
 view(`<div class="card"><h2>Ahlan, ${esc(me.name)}</h2><p>Kelas ${me.class}. Nilai ASAS Tajwid: <b>${me.score}</b>. Nilai tuntas remedial: <b>${PASS}</b>.</p>
 ${st.last?`<div class="center"><div class="score">${st.best}</div><p>Nilai terbaik. Terakhir: ${st.last.score} (benar ${st.last.correct} dari ${st.last.total}).</p></div>`:""}
-<div class="note">${done?"Alhamdulillah, kamu sudah tuntas.":left>0?`Pelajari materi, jawab benar minimal ${NEED} dari 8 soal pemahaman, lalu ujian 20 soal (90 menit). Sisa kesempatan: ${left}.`:"Kesempatan ujian sudah habis. Silakan hubungi guru."}</div>
+<div class="note">${done?"Alhamdulillah, kamu sudah tuntas.":left>0?`Pelajari materi, jawab benar minimal ${needG()} dari ${cek(me.class[0]).length} soal pemahaman, lalu ujian ${exam(me.class[0]).length} soal (90 menit). Sisa kesempatan: ${left}.`:"Kesempatan ujian sudah habis. Silakan hubungi guru."}</div>
 ${!done&&left>0?'<button onclick="learn()">Mulai belajar</button>':""}</div>`)}
 function learn(){stop();gate=null;view(`<div class="card"><h2>Materi Tajwid</h2><p>Buka satu per satu, baca pelan, dan praktikkan dengan suara jelas. Makhraj dan sifat tetap perlu disimak guru.</p>${LESSONS[me.class[0]].map((m,i)=>`<details ${i?"":"open"}><summary>${ar(m.title)}</summary>${ar(m.body)}</details>`).join("")}<div class="row"><button class="sec" onclick="home()">Beranda</button><button onclick="startGate()">Saya siap, mulai cek pemahaman</button></div></div>`)}
-function startGate(){const w=(ls.get(kk(me,"wait"))||0)-Date.now();if(w>0)return ask(`Baca lagi materinya. Coba lagi dalam ${Math.ceil(w/60000)} menit.`,"Baik");gate={i:0,a:Array(8).fill(null)};drawGate()}
+function startGate(){const w=(ls.get(kk(me,"wait"))||0)-Date.now();if(w>0)return ask(`Baca lagi materinya. Coba lagi dalam ${Math.ceil(w/60000)} menit.`,"Baik");if(!cek(me.class[0]).length)return startExam();gate={i:0,a:Array(cek(me.class[0]).length).fill(null)};drawGate()}
 const options=(q,sel,fn)=>q[1].map((o,i)=>`<label class="opt"><input type="radio" name="o" ${sel===i?"checked":""} onchange="${fn}(${i})"><b>${"ABCD"[i]}.</b><span>${ar(o)}</span></label>`).join("");
 const nav=(a,cur,fn)=>`<div class="nav">${a.map((x,i)=>`<button class="${i===cur?"now":x!==null?"done":""}" onclick="${fn}(${i})">${i+1}</button>`).join("")}</div>`;
 function drawGate(){const q=CHECKPOINT[me.class[0]][gate.i];view(`<div class="card"><h3>Cek pemahaman ${gate.i+1} dari 8</h3><p>${ar(q[0])}</p>${options(q,gate.a[gate.i],"pickG")}${nav(gate.a,gate.i,"goG")}<div class="row"><button class="sec" onclick="goG(${(gate.i+7)%8})">Sebelumnya</button><button class="sec" onclick="goG(${(gate.i+1)%8})">Berikutnya</button><button onclick="endGate()" ${gate.a.includes(null)?"disabled":""}>Periksa jawaban</button></div></div>`)}
@@ -160,9 +160,9 @@ view(`<div class="card"><h2>Benar ${n} dari 8</h2>${bad.length?`<p>Pelajari lagi
 
 async function startExam(){if(sending)return;sending=true;
  try{st=await read(me)}catch(e){sending=false;return ask("Tidak bisa terhubung. Coba lagi.","Baik")}
- if(!st.active){if(st.attempts>=MAX||st.best>=PASS){sending=false;return home()}st.attempts++;st.active={start:Date.now()};ls.del(kk(me,"draft"));await save()}
+ if(!st.active&&!exam(me.class[0]).length){sending=false;return ask("Soal ujian belum tersedia. Hubungi guru.","Baik")}if(!st.active){if(st.attempts>=MAX||st.best>=PASS){sending=false;return home()}st.attempts++;st.active={start:Date.now(),qs:exam(me.class[0])};ls.del(kk(me,"draft"));await save()}
  sending=false;runExam()}
-const draft=()=>{const d=ls.get(kk(me,"draft"));return d&&d.start===st.active.start?d:{start:st.active.start,a:Array(BANK[me.class[0]].length).fill(null),tabs:0}};
+const draft=()=>{const d=ls.get(kk(me,"draft"));return d&&d.start===st.active.start?d:{start:st.active.start,a:Array(EQ().length).fill(null),tabs:0}};
 let D;
 function runExam(){stop();D=draft();qi=0;drawExam();tick=setInterval(clock,1000);clock()}
 function clock(){const s=Math.max(0,EXAM-Math.floor((Date.now()-st.active.start)/1000));if($("tm"))$("tm").textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;if(!s)submit()}
@@ -207,9 +207,9 @@ async function excel(){if(!window.ExcelJS)return ask("Pembuat Excel belum termua
  sheet(wb,"Ringkasan","RINGKASAN REMEDIAL TAJWID",R,[18,12,14,14,12,14,22],[...kelasList(),""].map(c=>[c||"Semua kelas",...Object.values(ringkas(rows.filter(r=>!c||r.class===c)))]));
  const H=["No","Nama siswa","Nilai ASAS","Percobaan 1","Percobaan 2","Nilai terbaik","Selisih dari ASAS","Jumlah percobaan","Benar (terakhir)","Lama (menit)","Pindah tab","Terakhir ujian","Status"];
  for(const c of kelasList())sheet(wb,c,"REKAP REMEDIAL TAJWID KELAS "+c.toUpperCase(),H,[6,34,12,13,13,13,14,13,14,12,11,18,22],rows.filter(r=>r.class===c).map((r,i)=>[i+1,r.name,r.score,k(r.p1?.score),k(r.p2?.score),k(r.best),r.best===null?"-":r.best-r.score,r.v.attempts,r.v.last?`${r.v.last.correct}/${r.v.last.total}`:"-",k(r.v.last?.minutes),r.h.length?r.h.reduce((a,x)=>a+(x.tabSwitches||0),0):"-",tgl(r.v.last?.date),r.status]));
- const J=[];for(const r of rows)for(const x of r.h)if(x.answers)BANK[r.class[0]].forEach((q,i)=>J.push([r.name,r.class,x.attempt,i+1,q[0],q[1][x.answers[i]]??"(kosong)",q[1][q[2]],x.answers[i]===q[2]?"Benar":"Salah"]));
+ const J=[];for(const r of rows)for(const x of r.h)if(x.answers)(x.qs||exam(r.class[0])).forEach((q,i)=>J.push([r.name,r.class,x.attempt,i+1,q.q,jw(q,x.answers[i]),kunci(q),okA(q,x.answers[i])?"Benar":"Salah"]));
  if(J.length){sheet(wb,"Jawaban","RINCIAN JAWABAN SISWA",["Nama","Kelas","Percobaan","No","Soal","Jawaban siswa","Kunci","Hasil"],[30,11,11,6,55,28,28,10],J);
-  const A=[];for(const g of["7","8","9"])BANK[g].forEach((q,i)=>{const s=J.filter(x=>x[1][0]===g&&x[4]===q[0]);if(s.length){const b=s.filter(x=>x[7]==="Benar").length;A.push([+g,i+1,q[0],s.length,b,s.length-b,Math.round(b/s.length*100)+"%"])}});
+  const A=[];for(const g of["7","8","9"])exam(g).forEach((q,i)=>{const s=J.filter(x=>x[1][0]===g&&x[4]===q.q);if(s.length){const b=s.filter(x=>x[7]==="Benar").length;A.push([+g,i+1,q.q,s.length,b,s.length-b,Math.round(b/s.length*100)+"%"])}});
   sheet(wb,"Analisis Soal","ANALISIS BUTIR SOAL",["Kelas","No","Soal","Dijawab","Benar","Salah atau kosong","Persentase benar"],[8,6,70,11,10,18,18],A)}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));a.download=`Rekap_Remedial_Tajwid_${new Date().toISOString().slice(0,10)}.xlsx`;a.click()}
 const KELAS=["7 Banin","7 Banat","8 Banin","8 Banat","9 Banin","9 Banat"];
@@ -218,9 +218,9 @@ const TEMA={hijau:["Hijau sekolah","#11603f","#0d3b2a","#e9f6e6","#f2c44d"],biru
 let tema={warna:"hijau",latar:true};
 function pakaiFont(f){if(!FONT[f])f="Nunito";document.body.style.fontFamily=`'${f}',system-ui,sans-serif`;$("font").value=f;ls.set("rt_ui_font",f)}
 function pakaiTema(){const t=TEMA[tema.warna]||TEMA.hijau;["--g","--d","--l","--y"].forEach((v,i)=>document.documentElement.style.setProperty(v,t[i+1]));document.body.classList.toggle("polos",!tema.latar);ls.set("rt_ui_tema",tema)}
-async function loadCfg(){try{const[s,t]=await Promise.all(["rt_cfg_students","rt_cfg_theme"].map(k=>api(`${DB}/${enc(k)}.json`).then(val)));
+async function loadCfg(){try{const[s,t,c]=await Promise.all(["rt_cfg_students","rt_cfg_theme","rt_cfg_content"].map(k=>api(`${DB}/${enc(k)}.json`).then(val)));
  for(let i=students.length-1;i>=0;i--)if(students[i].tambahan)students.splice(i,1);
- (s||[]).forEach(x=>students.push({...x,tambahan:true}));if(t)tema=t;pakaiTema()}catch(e){}}
+ (s||[]).forEach(x=>students.push({...x,tambahan:true}));if(t)tema=t;if(c)applyC(c);pakaiTema()}catch(e){}}
 const extras=()=>students.filter(s=>s.tambahan).map(({name,class:c,score})=>({name,class:c,score}));
 async function ubahSiswa(fn){try{const cur=await api(`${DB}/${enc("rt_cfg_students")}.json`).then(val)||[];await put("rt_cfg_students",fn(cur));await adminView()}catch(e){ask("Gagal menyimpan. Periksa internet.","Baik")}}
 async function tambahSiswa(e){e.preventDefault();const name=$("an").value.trim().replace(/\s+/g," "),c=$("ak").value,score=Number($("as").value);
@@ -235,5 +235,95 @@ drawAdmin=function(){drawRekap();app.insertAdjacentHTML("beforeend",`<form class
  <div class="card"><h2>Tema aplikasi</h2><p>Berlaku untuk semua siswa.</p><div class="row" style="justify-content:flex-start">${Object.entries(TEMA).map(([k,t])=>`<button style="background:${t[1]};outline:${k===tema.warna?"3px solid #222":"none"}" onclick="simpanTema('warna','${k}');drawAdmin()">${t[0]}</button>`).join("")}</div><label><input type="checkbox" style="width:auto" ${tema.latar?"checked":""} onchange="simpanTema('latar',this.checked)"> Tampilkan gambar latar sekolah</label></div>`)};
 $("font").innerHTML=Object.entries(FONT).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
 tema=ls.get("rt_ui_tema")||tema;pakaiTema();pakaiFont(ls.get("rt_ui_font")||"Fredoka");loadCfg();
+/* ===== BANK SOAL, EDITOR SOAL & AI (OpenRouter) ===== */
+document.head.insertAdjacentHTML("beforeend","<style>textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit;margin:4px 0 12px}.tag{display:inline-block;font-size:12px;font-weight:800;background:var(--l);color:var(--d);border-radius:8px;padding:2px 8px;margin-right:4px}</style>");
+const uid=()=>Math.random().toString(36).slice(2,9);
+const QB={};for(const g of["7","8","9"])QB[g]=[...BANK[g].map(q=>({id:uid(),t:"pg",q:q[0],o:q[1],a:q[2],u:"ujian"})),...CHECKPOINT[g].map(q=>({id:uid(),t:"pg",q:q[0],o:q[1],a:q[2],u:"cek"}))];
+const exam=g=>QB[g].filter(q=>q.u==="ujian"),cek=g=>QB[g].filter(q=>q.u==="cek"),needG=()=>Math.ceil(cek(me.class[0]).length*7/8),EQ=()=>st.active.qs||exam(me.class[0]);
+const nz=s=>String(s??"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const okA=(q,a)=>{if(a===null||a===undefined||a==="")return false;if(q.t==="isian")return(q.k||"").split("|").some(k=>nz(k)&&nz(k)===nz(a));if(q.t==="esai"){const ks=(q.k||"").split("|").map(nz).filter(Boolean),t=nz(a);return ks.length>0&&ks.filter(k=>t.includes(k)).length>=Math.ceil(ks.length/2)}return a===q.a};
+const TL={pg:"Pilihan ganda",bs:"Benar / Salah",isian:"Isian singkat",esai:"Esai (kata kunci)"},UL={ujian:"Ujian",cek:"Cek pemahaman",simpan:"Simpanan (belum dipakai)"};
+const kunci=q=>q.t==="pg"||q.t==="bs"?(q.o||["Benar","Salah"])[q.a]:q.k;
+const jw=(q,a)=>a===null||a===undefined||a===""?"(kosong)":q.t==="pg"||q.t==="bs"?(q.o||["Benar","Salah"])[a]:a;
+const clean=h=>{const d=new DOMParser().parseFromString("<body>"+h,"text/html");d.querySelectorAll("script,style,iframe,object,embed,link,meta,img,form").forEach(e=>e.remove());d.body.querySelectorAll("*").forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/javascript:/i.test(a.value))e.removeAttribute(a.name)}));return d.body.innerHTML};
+function applyC(c){if(c.qb)for(const g in c.qb)QB[g]=c.qb[g];if(c.lessons)for(const g in c.lessons)LESSONS[g]=c.lessons[g]}
+async function saveC(){try{await put("rt_cfg_content",{qb:QB,lessons:LESSONS});return true}catch(e){ask("Gagal menyimpan ke server. Periksa internet lalu coba lagi.","Baik");return false}}
+
+/* tampilan siswa: semua jenis soal */
+function qUI(q,sel,fn){if(q.t==="isian")return`<input placeholder="Tulis jawabanmu" value="${esc(sel||"")}" oninput="${fn}T(this.value)">`;if(q.t==="esai")return`<textarea rows="5" placeholder="Tulis jawabanmu" oninput="${fn}T(this.value)">${esc(sel||"")}</textarea>`;return options([0,q.o||["Benar","Salah"]],sel,fn)}
+function drawGate(){const b=cek(me.class[0]),q=b[gate.i],n=b.length;view(`<div class="card"><h3>Cek pemahaman ${gate.i+1} dari ${n}</h3><p>${ar(esc(q.q))}</p>${qUI(q,gate.a[gate.i],"pickG")}${nav(gate.a,gate.i,"goG")}<div class="row"><button class="sec" onclick="goG(${(gate.i+n-1)%n})">Sebelumnya</button><button class="sec" onclick="goG(${(gate.i+1)%n})">Berikutnya</button><button onclick="endGate()" ${gate.a.includes(null)?"disabled":""}>Periksa jawaban</button></div></div>`)}
+function pickGT(v){gate.a[gate.i]=v.trim()?v:null;const b=document.querySelector('[onclick="endGate()"]');if(b)b.disabled=gate.a.includes(null)}
+function endGate(){const b=cek(me.class[0]),bad=b.filter((q,i)=>!okA(q,gate.a[i])),n=b.length-bad.length,ok=n>=needG();if(!ok)ls.set(kk(me,"wait"),Date.now()+WAIT*1000);
+view(`<div class="card"><h2>Benar ${n} dari ${b.length}</h2>${bad.length?`<p>Pelajari lagi:</p><ul>${bad.map(q=>`<li>${ar(esc(q.q))}</li>`).join("")}</ul>`:""}${ok?'<div class="note">Alhamdulillah, ujian sudah terbuka. Waktu 90 menit mulai dihitung setelah tombol ditekan.</div><button onclick="startExam()">Mulai ujian</button>':`<div class="note">Belum cukup. Baca lagi materinya, ${WAIT/60} menit lagi kamu bisa mencoba.</div><button onclick="learn()">Buka materi</button>`}</div>`)}
+function drawExam(){const b=EQ(),q=b[qi];view(`<div class="card"><div class="row"><b>Soal ${qi+1} dari ${b.length}</b><span class="timer" id="tm"></span></div><h3>${ar(esc(q.q))}</h3>${qUI(q,D.a[qi],"pick")}<div class="row"><button class="sec" onclick="go(${Math.max(0,qi-1)})">Sebelumnya</button><button onclick="go(${Math.min(b.length-1,qi+1)})">Berikutnya</button></div>${nav(D.a,qi,"go")}<div class="row"><span>${D.a.filter(x=>x!==null).length} terjawab</span><button onclick="confirmSubmit()">Kumpulkan</button></div></div>`);const s=Math.max(0,EXAM-Math.floor((Date.now()-st.active.start)/1000));$("tm").textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}
+function pickT(v){D.a[qi]=v.trim()?v:null;ls.set(kk(me,"draft"),D)}
+async function submit(){if(!st||!st.active)return;stop();$("modal").style.display="none";const Q=EQ(),correct=Q.filter((q,i)=>okA(q,D.a[i])).length,score=Math.round(correct/Q.length*100);
+ if(!st.history&&st.last)st.last0={...st.last,attempt:st.last.attempt||st.attempts-1};st.last={score,correct,total:Q.length,tabSwitches:D.tabs,date:new Date().toISOString(),attempt:st.attempts,minutes:Math.min(90,Math.round((Date.now()-st.active.start)/60000)),answers:D.a,qs:Q};st.history=[...(st.history||(st.last0?[st.last0]:[])),st.last];delete st.last0;st.best=Math.max(score,st.best??0);st.active=null;ls.del(kk(me,"draft"));
+ const ok=await save();home();if(!ok)ask("Nilai tersimpan di HP ini tetapi belum terkirim. Sambungkan internet, lalu masuk lagi di HP yang sama.","Mengerti")}
+
+/* ===== AI OpenRouter ===== */
+const aiK=()=>ls.get("rt_ai_key")||"",aiM=()=>ls.get("rt_ai_model")||"openrouter/free";
+const SYS="Kamu guru ahli Tajwid dan pembuat soal untuk SMP Islam di Indonesia (kelas 7-9). Gunakan bahasa Indonesia; tulis teks Arab dengan harakat. Pastikan isi akurat sesuai kaidah tajwid. Balas HANYA JSON valid, tanpa markdown dan tanpa penjelasan.";
+const FMT='{"t":"pg|bs|isian|esai","q":"teks soal","o":["opsi A","opsi B","opsi C","opsi D"],"a":0,"k":"kunci"} (o dan a hanya untuk pg; untuk bs: a=0 jika Benar, a=1 jika Salah; k hanya untuk isian = jawaban benar boleh beberapa dipisah |, dan esai = 3-5 kata kunci dipisah |)';
+async function ai(usr){const k=aiK();if(!k)throw Error("Kunci API belum diisi. Buka Pengaturan AI.");
+ const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+k,"Content-Type":"application/json","X-Title":"Remedial Tajwid"},body:JSON.stringify({model:aiM(),temperature:.4,messages:[{role:"system",content:SYS},{role:"user",content:usr}]})});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"HTTP "+r.status);
+ const t=j.choices?.[0]?.message?.content||"",m=t.match(/[\[{][\s\S]*[\]}]/);if(!m)throw Error("Jawaban AI bukan JSON. Coba lagi atau ganti model.");return JSON.parse(m[0])}
+const norm=(x,u)=>{if(!x||!x.q)return null;const t=TL[x.t]?x.t:"pg",q={id:uid(),t,q:String(x.q),u,ai:1};
+ if(t==="pg"){if(!Array.isArray(x.o)||x.o.length<2)return null;q.o=x.o.slice(0,4).map(String);q.a=Math.min(Math.max(+x.a||0,0),q.o.length-1)}
+ else if(t==="bs"){q.o=["Benar","Salah"];q.a=x.a===false||x.a===1||/^salah$/i.test(x.a)?1:0}
+ else{q.k=String(x.k||"");if(!q.k)return null}return q};
+function aiCfg(){view(`<div class="card"><h2>Pengaturan AI (OpenRouter)</h2><div class="note">Kunci API disimpan <b>hanya di browser ini</b> (tidak dikirim ke data siswa). Isi ulang jika memakai perangkat lain.</div><label>Kunci API OpenRouter<input id="ak2" type="password" autocomplete="off" value="${esc(aiK())}" placeholder="sk-or-v1-..."></label><label>Model<input id="am" value="${esc(aiM())}"></label><p><small>Gunakan <b>openrouter/free</b> (otomatis memilih model gratis), atau nama model berakhiran :free.</small></p><div class="row"><button class="sec" onclick="bankView()">Kembali</button><button onclick="ls.set('rt_ai_key',$('ak2').value.trim());ls.set('rt_ai_model',$('am').value.trim()||'openrouter/free');ask('Pengaturan AI tersimpan.','Baik',null,bankView)">Simpan</button></div></div>`)}
+function aiForm(){view(`<div class="card"><h2>✨ Buat soal dengan AI · Kelas ${bk.g}</h2><label>Topik / instruksi<textarea id="at" rows="3" placeholder="Contoh: Hukum nun sukun dan tanwin, tingkat sedang, sertakan contoh ayat"></textarea></label><label>Jumlah soal<input id="an2" type="number" min="1" max="15" value="5"></label><label>Jenis soal<select id="aj"><option value="campuran">Campuran</option>${Object.entries(TL).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label>Simpan ke<select id="au">${Object.entries(UL).map(([k,v])=>`<option value="${k}" ${k==="simpan"?"selected":""}>${v}</option>`).join("")}</select></label><div class="note">Soal hasil AI langsung tersimpan di bank soal dan diberi label "AI". Periksa kebenarannya sebelum dipakai siswa.</div><p id="ast"></p><div class="row"><button class="sec" onclick="bankView()">Batal</button><button id="ag" onclick="aiGen()">Buat & simpan</button></div></div>`)}
+async function aiGen(){const t=$("at").value.trim(),n=Math.min(15,Math.max(1,+$("an2").value||5)),j=$("aj").value,u=$("au").value;if(!t)return ask("Tulis topik atau instruksinya.","Baik");$("ag").disabled=true;$("ast").textContent="AI sedang membuat soal…";
+ try{const r=await ai(`Buat ${n} soal Tajwid kelas ${bk.g} tentang: ${t}. Jenis: ${j==="campuran"?"campuran (pg, bs, isian, esai)":TL[j]}. Balas array JSON, tiap elemen berformat ${FMT}. Pastikan tepat satu jawaban benar, pengecoh masuk akal.`);
+  const L=(Array.isArray(r)?r:r.soal||[r]).map(x=>norm(x,u)).filter(Boolean);if(!L.length)throw Error("Tidak ada soal valid dari AI.");QB[bk.g].push(...L);if(await saveC())ask(`${L.length} soal dari AI tersimpan di bank soal.`,"Lihat bank soal",null,bankView);else $("ag").disabled=false}
+ catch(e){$("ag").disabled=false;$("ast").textContent="";ask("AI gagal: "+e.message,"Baik")}}
+
+/* ===== Bank soal ===== */
+let bk={g:"7",u:"",f:""},ed=null,ml=null;
+function bankView(){const A=QB[bk.g],L=A.filter(q=>(!bk.u||q.u===bk.u)&&(!bk.f||(q.q+" "+(q.o||[]).join(" ")).toLowerCase().includes(bk.f.toLowerCase())));
+ view(`<div class="card"><div class="row"><h2>Bank soal & materi</h2><button class="sec" onclick="adminView()">← Rekap</button></div>
+<div class="row" style="justify-content:flex-start"><select style="max-width:130px" onchange="bk.g=this.value;bankView()">${["7","8","9"].map(g=>`<option value="${g}" ${g===bk.g?"selected":""}>Kelas ${g}</option>`).join("")}</select><select style="max-width:210px" onchange="bk.u=this.value;bankView()"><option value="">Semua soal</option>${Object.entries(UL).map(([k,v])=>`<option value="${k}" ${k===bk.u?"selected":""}>${v}</option>`).join("")}</select><input style="max-width:200px" placeholder="Cari soal" value="${esc(bk.f)}" onchange="bk.f=this.value;bankView()"></div>
+<p>Ujian: <b>${exam(bk.g).length}</b> · Cek pemahaman: <b>${cek(bk.g).length}</b> · Simpanan: <b>${A.filter(q=>q.u==="simpan").length}</b></p>
+<div class="row" style="justify-content:flex-start"><button onclick="editQ()">+ Tambah soal</button><button onclick="aiForm()">✨ Buat soal dengan AI</button><button class="sec" onclick="materiView()">Materi</button><button class="sec" onclick="aiCfg()">Pengaturan AI</button><button class="sec" onclick="ekspor()">Ekspor</button></div><label>Impor file bank soal (.json)<input type="file" accept=".json" onchange="impor(this)"></label></div>
+${L.map(q=>`<div class="card"><span class="tag">${TL[q.t]}</span><span class="tag">${UL[q.u]}</span>${q.ai?'<span class="tag">AI · periksa dulu</span>':""}<p>${ar(esc(q.q))}</p><small>Kunci: ${ar(esc(kunci(q)||"-"))}</small><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="sec" onclick="editQ('${q.id}')">Edit</button><select style="max-width:190px;margin:0" onchange="pindahQ('${q.id}',this.value)">${Object.entries(UL).map(([k,v])=>`<option value="${k}" ${k===q.u?"selected":""}>${v}</option>`).join("")}</select><button class="sec" onclick="hapusQ('${q.id}')">Hapus</button></div></div>`).join("")||'<div class="card">Belum ada soal.</div>'}`)}
+async function pindahQ(id,u){QB[bk.g].find(q=>q.id===id).u=u;if(await saveC())bankView()}
+function hapusQ(id){ask("Hapus soal ini dari bank soal?","Ya, hapus","Batal",async()=>{QB[bk.g]=QB[bk.g].filter(q=>q.id!==id);if(await saveC())bankView()})}
+function editQ(id){const q=QB[bk.g].find(x=>x.id===id)||{id:uid(),t:"pg",q:"",o:[],a:0,k:"",u:"ujian"};ed={...q,o:[...(q.o||[]),"","","",""].slice(0,4)};drawEQ()}
+function syncEQ(){ed.t=$("eqt").value;ed.q=$("eqq").value;ed.u=$("equ").value;if(ed.t==="pg"){ed.o=[0,1,2,3].map(i=>$("eo"+i).value);const r=document.querySelector("input[name=ea]:checked");if(r)ed.a=+r.value}else if(ed.t==="bs")ed.a=+$("eb").value;else ed.k=$("ek").value}
+function drawEQ(){const t=ed.t;view(`<div class="card"><h2>${QB[bk.g].some(x=>x.id===ed.id)?"Edit soal":"Tambah soal"} · Kelas ${bk.g}</h2>
+<label>Jenis soal<select id="eqt" onchange="syncEQ();drawEQ()">${Object.entries(TL).map(([k,v])=>`<option value="${k}" ${k===t?"selected":""}>${v}</option>`).join("")}</select></label>
+<label>Pertanyaan<textarea id="eqq" rows="3">${esc(ed.q)}</textarea></label>
+${t==="pg"?[0,1,2,3].map(i=>`<label class="opt"><input type="radio" name="ea" value="${i}" ${ed.a===i?"checked":""}><b>${"ABCD"[i]}.</b><input id="eo${i}" style="width:100%;margin:0" value="${esc(ed.o[i]||"")}"></label>`).join("")+"<p><small>Pilih bulatan di depan opsi yang benar.</small></p>":t==="bs"?`<label>Jawaban yang benar<select id="eb"><option value="0" ${ed.a!==1?"selected":""}>Benar</option><option value="1" ${ed.a===1?"selected":""}>Salah</option></select></label>`:`<label>${t==="isian"?"Jawaban yang diterima (pisahkan dengan |)":"Kata kunci jawaban (pisahkan dengan |). Dinilai benar jika memuat minimal separuh kata kunci."}<input id="ek" value="${esc(ed.k||"")}"></label>`}
+<label>Dipakai di<select id="equ">${Object.entries(UL).map(([k,v])=>`<option value="${k}" ${k===ed.u?"selected":""}>${v}</option>`).join("")}</select></label>
+<div class="note"><b>✨ Edit dengan AI</b> (langsung tersimpan)<input id="eai" placeholder="Contoh: buat pengecoh lebih sulit / ubah jadi soal esai"><button type="button" class="sec" onclick="aiEdit()">Perbaiki dengan AI & simpan</button></div>
+<div class="row"><button class="sec" onclick="bankView()">Batal</button><button onclick="saveQ()">Simpan</button></div></div>`)}
+function putQ(q){const L=QB[bk.g],i=L.findIndex(x=>x.id===q.id);i<0?L.push(q):L[i]=q}
+async function saveQ(){syncEQ();const q={...ed};if(!q.q.trim())return ask("Pertanyaan belum diisi.","Baik");
+ if(q.t==="pg"){if(q.o.some(o=>!o.trim()))return ask("Semua opsi harus diisi.","Baik");if(![0,1,2,3].includes(q.a))return ask("Pilih jawaban yang benar.","Baik");delete q.k}
+ else if(q.t==="bs"){q.o=["Benar","Salah"];delete q.k}else{if(!(q.k||"").trim())return ask("Kunci jawaban belum diisi.","Baik");delete q.o;delete q.a}
+ putQ(q);if(await saveC())bankView()}
+async function aiEdit(){syncEQ();const ins=$("eai").value.trim();if(!ins)return ask("Tulis dulu instruksi untuk AI.","Baik");$("eai").placeholder="AI sedang bekerja…";
+ try{const{t,q,o,a,k}=ed,r=await ai(`Ubah soal berikut sesuai instruksi: "${ins}". Soal sekarang: ${JSON.stringify({t,q,o,a,k})}. Balas SATU objek JSON berformat ${FMT}.`);const n=norm(Array.isArray(r)?r[0]:r,ed.u);if(!n)throw Error("Hasil AI tidak valid.");n.id=ed.id;putQ(n);if(await saveC())bankView()}
+ catch(e){ask("AI gagal: "+e.message,"Baik")}}
+function ekspor(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({qb:QB,lessons:LESSONS})],{type:"application/json"}));a.download="bank_soal_remedial_tajwid.json";a.click()}
+function impor(el){const f=el.files[0];if(!f)return;f.text().then(t=>{let c;try{c=JSON.parse(t);if(!c.qb&&!c.lessons)throw 0}catch(e){return ask("File tidak valid.","Baik")}ask("Impor akan MENGGANTI bank soal/materi yang ada. Lanjutkan?","Ya, impor","Batal",async()=>{applyC(c);if(await saveC())bankView()})})}
+
+/* ===== Materi ===== */
+function materiView(){const L=LESSONS[bk.g];view(`<div class="card"><div class="row"><h2>Materi Kelas ${bk.g}</h2><button class="sec" onclick="bankView()">← Bank soal</button></div><div class="row" style="justify-content:flex-start"><button onclick="editM(-1)">+ Tambah materi (bisa dengan AI)</button></div></div>${L.map((m,i)=>`<div class="card"><b>${ar(esc(m.title))}</b><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="sec" onclick="editM(${i})">Edit</button><button class="sec" onclick="geserM(${i},-1)">↑</button><button class="sec" onclick="geserM(${i},1)">↓</button><button class="sec" onclick="hapusM(${i})">Hapus</button></div></div>`).join("")}`)}
+async function geserM(i,d){const L=LESSONS[bk.g];if(i+d<0||i+d>=L.length)return;[L[i],L[i+d]]=[L[i+d],L[i]];if(await saveC())materiView()}
+function hapusM(i){ask("Hapus materi ini?","Ya, hapus","Batal",async()=>{LESSONS[bk.g].splice(i,1);if(await saveC())materiView()})}
+function editM(i){const m=LESSONS[bk.g][i]||{title:"",body:""};ml={i,title:m.title,body:m.body};
+ view(`<div class="card"><h2>${i<0?"Tambah":"Edit"} materi · Kelas ${bk.g}</h2><label>Judul<input id="mt2" value="${esc(ml.title)}"></label><label>Isi materi (HTML sederhana: p, h4, ul, ol, li, b)<textarea id="mb" rows="12">${esc(ml.body)}</textarea></label>
+<div class="note"><b>✨ Tulis / ubah dengan AI</b> (langsung tersimpan)<input id="mai" placeholder="Contoh: buatkan materi Idgham dengan 3 contoh ayat"><button type="button" class="sec" onclick="aiMateri()">Buat dengan AI & simpan</button></div><div class="row"><button class="sec" onclick="materiView()">Batal</button><button onclick="saveM()">Simpan</button></div></div>`)}
+async function saveM(){const t=$("mt2").value.trim();if(!t)return ask("Judul belum diisi.","Baik");const m={title:t,body:clean($("mb").value)},L=LESSONS[bk.g];ml.i<0?L.push(m):L[ml.i]=m;if(await saveC())materiView()}
+async function aiMateri(){const ins=$("mai").value.trim();if(!ins)return ask("Tulis dulu instruksi untuk AI.","Baik");$("mai").placeholder="AI sedang bekerja…";
+ try{const r=await ai(`Tulis materi Tajwid untuk siswa kelas ${bk.g} SMP sesuai instruksi: "${ins}". ${$("mb").value.trim()?"Materi sekarang untuk direvisi: "+$("mt2").value+" — "+$("mb").value:""} Balas SATU objek JSON {"title":"judul","body":"isi HTML"}. body hanya memakai tag p, h4, ul, ol, li, b, i dan <div class=\\"notice\\">; sertakan contoh dan ringkasan.`);
+  if(!r.title||!r.body)throw Error("Hasil AI tidak lengkap.");const m={title:String(r.title),body:clean(String(r.body))},L=LESSONS[bk.g];ml.i<0?L.push(m):L[ml.i]=m;if(await saveC())materiView()}
+ catch(e){ask("AI gagal: "+e.message,"Baik")}}
+
+const dA=drawAdmin;drawAdmin=function(){dA();app.insertAdjacentHTML("afterbegin",'<div class="card row"><div><b>Bank soal, materi & AI</b><br><small>Edit soal, tambah soal/materi dengan AI</small></div><button onclick="bankView()">Buka bank soal</button></div>')};
+
 loginView();
 </script></body></html>
