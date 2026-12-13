@@ -325,5 +325,21 @@ async function aiMateri(){const ins=$("mai").value.trim();if(!ins)return ask("Tu
 
 const dA=drawAdmin;drawAdmin=function(){dA();app.insertAdjacentHTML("afterbegin",'<div class="card row"><div><b>Bank soal, materi & AI</b><br><small>Edit soal, tambah soal/materi dengan AI</small></div><button onclick="bankView()">Buka bank soal</button></div>')};
 
+/* ===== Cek nama ananda di halaman login ===== */
+let sudahPop=false,LST=[];
+const lv0=loginView;loginView=function(){lv0();
+ $("app").querySelector("form").insertAdjacentHTML("beforebegin",'<div class="card narrow center"><b>Orang tua / siswa:</b><p style="margin:6px 0 10px">Cek dulu apakah nama ananda ada di daftar remedial Tajwid.</p><button style="width:100%" type="button" onclick="daftarNama()">🔎 Cek nama ananda</button></div>');
+ if(!sudahPop){sudahPop=true;ask("Assalamu'alaikum. Silakan cek apakah nama ananda termasuk dalam daftar siswa remedial Tajwid.","Cek nama ananda","Nanti",daftarNama)}};
+async function daftarNama(){view('<div class="card narrow center">Memuat daftar…</div>');await loadCfg();drawNama("","")}
+function drawNama(f,k){LST=students.filter(s=>(!k||s.class===k)&&s.name.toLowerCase().includes(f.toLowerCase())).sort((a,b)=>a.class.localeCompare(b.class)||a.name.localeCompare(b.name));
+ view(`<div class="card"><div class="row"><h2>Daftar siswa remedial Tajwid</h2><button class="sec" onclick="loginView()">← Kembali</button></div><p>Cari nama ananda. Jika ada, ketuk nama untuk langsung ke halaman masuk.</p><div class="row"><input id="nf" style="max-width:260px" placeholder="Ketik nama ananda" value="${esc(f)}" oninput="drawNama(this.value,$('kf').value);$('nf').focus();$('nf').setSelectionRange(99,99)"><select id="kf" style="max-width:170px" onchange="drawNama($('nf').value,this.value)"><option value="">Semua kelas</option>${kelasList().map(c=>`<option ${c===k?"selected":""}>${c}</option>`).join("")}</select></div>
+ <p><b>${LST.length}</b> nama${f||k?" ditemukan":""}.</p>${LST.map((s,i)=>`<div class="row note" style="cursor:pointer" onclick="pilihNama(${i})"><span>${esc(s.name)}</span><span class="tag">${s.class}</span></div>`).join("")||'<div class="note">Nama tidak ditemukan. Jika ananda seharusnya ikut remedial, hubungi guru.</div>'}</div>`)}
+function pilihNama(i){const s=LST[i];loginView();$("cls").value=s.class;$("cls").onchange.call($("cls"));$("nm").value=s.name;$("pw").focus()}
+
+/* ===== Pengingat kejujuran sebelum ujian ===== */
+function kejujuran(fn){ask("","Insya Allah, saya akan jujur","Kembali",fn);
+ $("mt").innerHTML='<div style="font-weight:800;color:var(--d);margin-bottom:6px">Sebelum mulai, ingat pesan Rasulullah ﷺ</div><div class="ar" dir="rtl" style="font-size:1.6em;line-height:2.1">عَلَيْكُمْ بِالصِّدْقِ ، فَإِنَّ الصِّدْقَ يَهْدِيْ إِلَى الْبِرِّ ، وَإِنَّ الْبِرَّ يَهْدِيْ إِلَى الْجَنَّةِ</div><div style="margin:8px 0"><i>"Hendaklah kalian selalu berlaku jujur, karena kejujuran membawa kepada kebaikan, dan kebaikan mengantarkan seseorang ke Surga."</i></div><small>(HR. Bukhari dan Muslim)</small><div class="note" style="text-align:left;margin-top:10px">Kerjakan soal dengan kemampuan sendiri. Waktu ujian mulai dihitung setelah kamu menekan tombol di bawah.</div>'}
+const se0=startExam;startExam=function(){kejujuran(()=>se0())};
+
 loginView();
 </script></body></html>
